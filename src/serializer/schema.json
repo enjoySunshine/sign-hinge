@@ -134,6 +134,10 @@
         "motorSpeed": { "type": "number" },
         "maxMotorForce": { "type": "number" },
 
+        "springStiffness": { "type": "number" },
+        "springDamping": { "type": "number" },
+        "restAngle": { "type": "number" },
+
         "referenceAngle": { "type": "number" },
 
         "angularOffset": { "type": "number" },

@@ -68,6 +68,21 @@ export interface RevoluteJointOpt extends JointOpt {
    * A flag to enable the joint motor.
    */
   enableMotor?: boolean;
+  /**
+   * The stiffness of the return spring that pulls the joint angle back to the
+   * rest angle. The spring torque is zero when the stiffness is zero.
+   */
+  springStiffness?: number;
+  /**
+   * The damping of the return spring. The damping torque is proportional to
+   * the joint speed and opposes it.
+   */
+  springDamping?: number;
+  /**
+   * The rest angle of the return spring (radians), expressed as the joint
+   * angle at which the spring applies no torque.
+   */
+  restAngle?: number;
 }
 
 /**
@@ -107,6 +122,9 @@ export interface RevoluteJointDef extends JointDef, RevoluteJointOpt {
   motorSpeed: 0.0,
   enableLimit: false,
   enableMotor: false,
+  springStiffness: 0.0,
+  springDamping: 0.0,
+  restAngle: 0.0,
 };
 
 declare module "./RevoluteJoint" {
@@ -142,6 +160,9 @@ export class RevoluteJoint extends Joint {
   /** @internal */ m_motorSpeed: number;
   /** @internal */ m_enableLimit: boolean;
   /** @internal */ m_enableMotor: boolean;
+  /** @internal */ m_springStiffness: number;
+  /** @internal */ m_springDamping: number;
+  /** @internal */ m_restAngle: number;
 
   // Solver temp
   /** @internal */ m_rA: Vec2;
@@ -207,6 +228,9 @@ export class RevoluteJoint extends Joint {
     this.m_motorSpeed = def.motorSpeed ?? DEFAULTS.motorSpeed;
     this.m_enableLimit = def.enableLimit ?? DEFAULTS.enableLimit;
     this.m_enableMotor = def.enableMotor ?? DEFAULTS.enableMotor;
+    this.m_springStiffness = def.springStiffness ?? DEFAULTS.springStiffness;
+    this.m_springDamping = def.springDamping ?? DEFAULTS.springDamping;
+    this.m_restAngle = def.restAngle ?? DEFAULTS.restAngle;
 
     // Point-to-point constraint
     // C = p2 - p1
@@ -236,6 +260,9 @@ export class RevoluteJoint extends Joint {
       motorSpeed: this.m_motorSpeed,
       enableLimit: this.m_enableLimit,
       enableMotor: this.m_enableMotor,
+      springStiffness: this.m_springStiffness,
+      springDamping: this.m_springDamping,
+      restAngle: this.m_restAngle,
 
       localAnchorA: this.m_localAnchorA,
       localAnchorB: this.m_localAnchorB,
@@ -284,6 +311,15 @@ export class RevoluteJoint extends Joint {
     }
     if (def.enableMotor !== undefined) {
       this.m_enableMotor = def.enableMotor;
+    }
+    if (Number.isFinite(def.springStiffness)) {
+      this.m_springStiffness = def.springStiffness;
+    }
+    if (Number.isFinite(def.springDamping)) {
+      this.m_springDamping = def.springDamping;
+    }
+    if (Number.isFinite(def.restAngle)) {
+      this.m_restAngle = def.restAngle;
     }
   }
 
@@ -430,6 +466,60 @@ export class RevoluteJoint extends Joint {
   }
 
   /**
+   * Get the stiffness of the return spring.
+   */
+  getSpringStiffness(): number {
+    return this.m_springStiffness;
+  }
+
+  /**
+   * Set the stiffness of the return spring that pulls the joint angle back to
+   * the rest angle. Set to zero to disable the return spring.
+   */
+  setSpringStiffness(stiffness: number): void {
+    if (stiffness == this.m_springStiffness) return;
+    this.m_bodyA.setAwake(true);
+    this.m_bodyB.setAwake(true);
+    this.m_springStiffness = stiffness;
+  }
+
+  /**
+   * Get the damping of the return spring.
+   */
+  getSpringDamping(): number {
+    return this.m_springDamping;
+  }
+
+  /**
+   * Set the damping of the return spring. The damping torque is proportional
+   * to the joint speed and opposes it.
+   */
+  setSpringDamping(damping: number): void {
+    if (damping == this.m_springDamping) return;
+    this.m_bodyA.setAwake(true);
+    this.m_bodyB.setAwake(true);
+    this.m_springDamping = damping;
+  }
+
+  /**
+   * Get the rest angle of the return spring in radians.
+   */
+  getRestAngle(): number {
+    return this.m_restAngle;
+  }
+
+  /**
+   * Set the rest angle of the return spring in radians. The return spring
+   * applies no torque while the joint angle equals the rest angle.
+   */
+  setRestAngle(angle: number): void {
+    if (angle == this.m_restAngle) return;
+    this.m_bodyA.setAwake(true);
+    this.m_bodyB.setAwake(true);
+    this.m_restAngle = angle;
+  }
+
+  /**
    * Get the anchor point on bodyA in world coordinates.
    */
   getAnchorA(): Vec2 {
@@ -536,6 +626,19 @@ export class RevoluteJoint extends Joint {
       }
     } else {
       this.m_limitState = LimitState.inactiveLimit;
+    }
+
+    if (this.m_springStiffness != 0.0 || this.m_springDamping != 0.0) {
+      // Return spring: pull the joint angle back to the rest angle.
+      // C = restAngle - jointAngle
+      // torque = springStiffness * C - springDamping * jointSpeed
+      const jointAngle = aB - aA - this.m_referenceAngle;
+      const jointSpeed = wB - wA;
+      const springTorque =
+        this.m_springStiffness * (this.m_restAngle - jointAngle) - this.m_springDamping * jointSpeed;
+
+      wA -= step.dt * iA * springTorque;
+      wB += step.dt * iB * springTorque;
     }
 
     if (step.warmStarting) {

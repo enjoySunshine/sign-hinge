@@ -6,6 +6,7 @@ import { Vec2 } from "../../common/Vec2";
 import { CircleShape } from "../../collision/shape/CircleShape";
 import { BoxShape } from "../../collision/shape/BoxShape";
 import { DistanceJoint } from "../../dynamics/joint/DistanceJoint";
+import { RevoluteJoint } from "../../dynamics/joint/RevoluteJoint";
 import { World } from "../../dynamics/World";
 
 import { Serializer } from "..";
@@ -41,6 +42,42 @@ describe("Serializer", function () {
         localAnchorA: new Vec2(6, 0),
         bodyB: b2,
         localAnchorB: new Vec2(0, -1),
+      }),
+    );
+
+    var json = Serializer.toJson(world);
+
+    // console.log(JSON.stringify(json, null, " "));
+
+    var valid = validate(json);
+    console.log(valid || validate.errors);
+    expect(valid).be.true;
+  });
+
+  it("accepts a work order with a rest angle", function () {
+    var world = new World({ gravity: new Vec2(0, 0) });
+
+    var pivot = world.createBody({
+      position: new Vec2(0, 0),
+    });
+
+    var sign = world.createBody({
+      position: new Vec2(0.5 * Math.cos(1.2), 0.5 * Math.sin(1.2)),
+      angle: 1.2,
+      type: "dynamic",
+    });
+    sign.createFixture(new BoxShape(0.5, 0.1), 1);
+
+    world.createJoint(
+      new RevoluteJoint({
+        bodyA: pivot,
+        bodyB: sign,
+        localAnchorA: new Vec2(0, 0),
+        localAnchorB: new Vec2(-0.5, 0),
+        referenceAngle: 0,
+        springStiffness: 1.2,
+        springDamping: 0.08,
+        restAngle: 0,
       }),
     );
 
